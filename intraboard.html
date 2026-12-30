@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>
+// Always show the latest publish: browsers may hold this file for 10 minutes.
+(function () {
+  var V = "f5a37aa85b", P = "intraboard.html";
+  fetch("version.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function (r) { return r.json(); })
+    .then(function (v) {
+      var cur = v[P];
+      if (!cur || cur === V) return;
+      if (new URLSearchParams(location.search).get("v") === cur) return;  // no reload loop
+      location.replace(location.pathname + "?v=" + cur + location.hash);
+    })
+    .catch(function () {});
+})();
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IntraBoard · sujitvarpe/breadth</title>
+<style>
+:root{
+  --bg:#070a0f; --panel:#0c1118; --panel2:#111821; --line:#1b2430; --text:#e6edf5; --muted:#7d8a9b;
+  --up:#22c55e; --up2:#16a34a; --dn:#ef4444; --dn2:#dc2626; --amber:#f5b83d; --blue:#5b8cff;
+  --font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.35 var(--font);}
+body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:4px 10px;cursor:pointer}
+button:hover{border-color:#2c3a4c}
+.muted{color:var(--muted)}
+.up{color:var(--up)} .dn{color:var(--dn)}
+.disclaimer{background:#0e141c;color:var(--muted);text-align:center;font-size:11px;padding:3px;border-bottom:1px solid var(--line)}
+
+header{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font-weight:700;font-size:17px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.logo{width:18px;height:18px;border-radius:5px;background:linear-gradient(180deg,var(--up) 0 50%,var(--dn) 50%)}
+#tabs{display:flex;gap:6px}
+#tabs button{font-weight:600;padding:5px 12px;display:flex;align-items:center;gap:6px}
+#tabs button.on{background:#16233a;border-color:#2f4e86}
+#tabs .dot{width:7px;height:7px;border-radius:50%;background:#55606d}
+#tabs .dot.open{background:var(--up);box-shadow:0 0 6px var(--up)}
+#indices{display:flex;gap:8px;overflow:hidden;flex:1}
+.idx{background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:3px 8px;display:grid;grid-template-columns:auto 60px;column-gap:8px;min-width:170px;white-space:nowrap}
+.idx .n{font-size:10px;color:var(--muted);grid-column:1/3}
+.idx .p{font-weight:700;font-size:14px}
+.idx .c{font-size:11px}
+.idx svg{grid-row:2/4;grid-column:2}
+.breadth{display:flex;gap:10px;font-weight:700;font-size:15px}
+.right{display:flex;gap:10px;align-items:center;white-space:nowrap}
+.badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:#2a1418;color:#ff6b6b;border:1px solid #5a2028}
+.badge.closed{background:#1a1f27;color:var(--muted);border-color:var(--line)}
+
+#tape{overflow:hidden;white-space:nowrap;border-bottom:1px solid var(--line);background:#090d13;height:24px}
+#tapeInner{display:inline-block;padding-left:100%;animation:tape 90s linear infinite;line-height:24px}
+#tapeInner span{margin-right:26px;font-size:12px}
+@keyframes tape{to{transform:translateX(-100%)}}
+
+main{display:grid;grid-template-columns:minmax(300px,29%) 1fr minmax(330px,27%);gap:10px;padding:10px 10px 4px;flex:1;min-height:0}
+.col{display:flex;flex-direction:column;min-height:0;min-width:0}
+.head{display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.head h2{font-size:14px;margin:0}
+.head .muted{font-size:11px}
+.seg{display:flex;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:2px;margin-left:auto}
+.seg button{border:0;background:transparent;padding:3px 10px;border-radius:6px;font-size:12px;color:var(--muted)}
+.seg button.on{background:#3b5bdb33;color:#c7d4ff}
+.seg b{font-size:10px;background:#f5b83d33;color:var(--amber);border-radius:6px;padding:0 5px;margin-left:3px}
+
+#chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px}
+.chip.mood{font-weight:700}
+.chip.on{background:#0f2a1a;border-color:#1f5a35;color:var(--up)}
+.chip.off{background:#2a1013;border-color:#5a2028;color:#ff6b6b}
+.chip.mixed{color:var(--amber)}
+#linesWrap{flex:1;min-height:220px;background:var(--panel);border:1px solid var(--line);border-radius:10px;position:relative}
+#lines{width:100%;height:100%;display:block}
+#feed{height:30%;min-height:110px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.ev{display:grid;grid-template-columns:62px 18px 1fr;gap:6px;padding:4px 10px;border-bottom:1px solid #121a24;font-size:12px}
+.ev .tm{color:var(--muted);font-variant-numeric:tabular-nums}
+.ev.pick{color:var(--amber)}
+
+.board{flex:1;border-radius:12px;border:1px solid var(--line);min-height:0;position:relative;overflow:hidden}
+.board.bull{background:radial-gradient(ellipse at center,#0f3a22 0%,#08190f 75%)}
+.board.bear{background:radial-gradient(ellipse at center,#3a0f14 0%,#19080a 75%)}
+.board svg{width:100%;height:100%;display:block}
+.board text{pointer-events:none;font-family:var(--font)}
+.bub{cursor:pointer;transition:opacity .2s}
+.bub:hover{opacity:.85}
+.breadthbar{display:flex;align-items:center;gap:8px;margin:6px 2px;font-size:12px;font-weight:700}
+.breadthbar div{flex:1;height:6px;border-radius:3px;background:var(--dn);overflow:hidden}
+.breadthbar i{display:block;height:100%;background:var(--up)}
+#bbUp{color:var(--up)} #bbDn{color:var(--dn)}
+
+#rightBody{overflow:auto;flex:1;padding-right:2px}
+.card{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;position:relative;background:linear-gradient(135deg,#0b1f14,#0a1218 60%)}
+.card.bear{background:linear-gradient(135deg,#260d11,#0f0d12 60%)}
+.card.hl{outline:2px solid #ffffffaa}
+.card .top{display:flex;align-items:center;gap:7px}
+.card .rk{font-size:11px;color:var(--muted)}
+.card .sym{font-weight:800;font-size:15px}
+.card .sec{color:var(--muted);font-size:11px}
+.card .tags{margin-left:auto;display:flex;gap:5px;align-items:center}
+.tag{font-size:10px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted)}
+.tag.amber{color:var(--amber);border-color:#5a4416}
+.tag.red{color:#ff8080;border-color:#5a2028}
+.tag a{color:#9db5ff;text-decoration:none}
+.dots{letter-spacing:1px;font-size:10px}
+.card .mid{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;margin:6px 0}
+.card .big{font-size:24px;font-weight:800}
+.card .px{font-size:12px;color:var(--muted)}
+.card canvas{width:100%;height:62px}
+.card .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.card .cell{background:#0006;border:1px solid var(--line);border-radius:7px;padding:4px 7px}
+.card .cell .l{font-size:10px;color:var(--muted)}
+.card .cell .v{font-weight:700;font-variant-numeric:tabular-nums}
+.sidehdr{font-size:11px;color:var(--muted);text-align:center;margin:4px 0 8px}
+.empty{color:var(--muted);padding:20px;text-align:center;border:1px dashed var(--line);border-radius:10px;margin-bottom:8px}
+.rd{display:grid;grid-template-columns:56px 60px 1fr;gap:8px;padding:6px 8px;border-bottom:1px solid #121a24;font-size:12px;cursor:pointer}
+.rd:hover{background:#0f1620}
+.rd .s{font-weight:700}
+table.ct{width:100%;border-collapse:collapse;font-size:12px}
+table.ct th{color:var(--muted);font-weight:500;text-align:right;padding:4px;position:sticky;top:0;background:var(--bg)}
+table.ct td{text-align:right;padding:4px;border-bottom:1px solid #121a24;font-variant-numeric:tabular-nums}
+table.ct td:first-child,table.ct th:first-child{text-align:left}
+table.ct tr{cursor:pointer}
+table.ct tr:hover td{background:#0f1620}
+
+#status{font-size:11px;color:var(--muted);padding:2px 12px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#toast{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:6px;z-index:9}
+.toast{background:#141c27;border:1px solid #2c3a4c;border-left:3px solid var(--amber);padding:8px 12px;border-radius:8px;min-width:240px;animation:in .25s}
+@keyframes in{from{transform:translateY(10px);opacity:0}}
+.tip{position:fixed;pointer-events:none;background:#0d131bf0;border:1px solid #2c3a4c;border-radius:8px;padding:8px 10px;font-size:12px;z-index:10;display:none;min-width:150px}
+.card .sec{max-width:95px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{white-space:nowrap}
+
+.narr{margin-top:8px;border-top:1px solid var(--line);padding-top:7px}
+.nhead{display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-size:12px}
+.nsum{flex:1;color:#cfd8e3}
+.chev{color:var(--muted)}
+.vtag{font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;white-space:nowrap;border:1px solid}
+.v-with{color:#4ade80;border-color:#1f5a35;background:#0f2a1a}
+.v-lean{color:#a3e6b8;border-color:#2a4a36}
+.v-mixed{color:var(--amber);border-color:#5a4416}
+.v-against{color:#ff7b7b;border-color:#5a2028;background:#2a1013}
+.nbody{margin-top:6px}
+.nlab{font-size:11px;font-weight:700;margin:6px 0 2px}
+ul.nl{margin:0 0 4px;padding-left:16px;font-size:12px;color:#cfd8e3}
+ul.nl li{margin:2px 0}
+ul.nl.pro li::marker{color:var(--up)} ul.nl.con li::marker{color:var(--dn)} ul.nl.ctx li::marker{color:var(--muted)}
+.nmkt{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--panel)}
+.nbias{font-size:22px;font-weight:800}
+.ncase{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:8px;background:var(--panel)}
+.bullc{background:linear-gradient(135deg,#0b1f14,#0a1218 60%)} .bearc{background:linear-gradient(135deg,#260d11,#0f0d12 60%)}
+.npick{border:1px solid var(--line);border-radius:10px;padding:7px 10px;margin-bottom:6px;font-size:12px;cursor:pointer;background:var(--panel)}
+.npick div{margin-top:3px;color:#cfd8e3}
+
+/* market picture: sector rotation, relative strength, stats */
+[hidden]{display:none!important}
+#benchL{font-size:12px} #bench{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+#rotWrap{flex:1;min-height:220px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column}
+.mline{font-size:12px;line-height:1.5} .mline a{cursor:pointer;white-space:nowrap} .mline a:hover{text-decoration:underline} .mline .muted{font-size:11px}
+#ring{flex:1;min-height:300px;overflow:hidden} #ring svg{width:100%;height:100%;display:block}
+#ring text{font-family:var(--font);pointer-events:none} .sec{cursor:pointer}
+.rl{font-size:11px;font-weight:700;fill:#e6edf5} .rv{font-size:11px;white-space:pre}
+.rnote{font-size:11px}
+.bub.dim{opacity:.15}
+.tt td{padding:1px 0;font-variant-numeric:tabular-nums} .tt td+td{text-align:right;padding-left:14px}
+.st{font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;white-space:nowrap;border:1px solid var(--line);color:var(--muted)}
+.st-leading{color:#4ade80;border-color:#1f5a35;background:#0f2a1a} .st-weakening{color:#a3e6b8;border-color:#2a4a36}
+.st-improving{color:#ffb0a8;border-color:#5a2f2c} .st-lagging{color:#ff7b7b;border-color:#5a2028;background:#2a1013}
+.rshead{margin-bottom:6px} .rshead .muted{font-size:11px}
+.rsrow{display:grid;grid-template-columns:118px 1fr 44px 84px;gap:8px;align-items:center;padding:5px 2px;font-size:12px;cursor:pointer;border-radius:5px}
+.rsrow:hover{background:#0f1620} .rsrow.sel{outline:1px solid #2f4e86}
+.rsrow .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600} .rsrow b{text-align:right;font-variant-numeric:tabular-nums} .rsrow .st{justify-self:start}
+.rsbar{height:8px;background:#161e29;position:relative;border-radius:4px}
+.rsbar:after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#7d8a9b}
+.rsbar i{position:absolute;top:0;bottom:0} .rsbar .p{left:50%;background:var(--up);border-radius:0 4px 4px 0} .rsbar .n{right:50%;background:var(--dn);border-radius:4px 0 0 4px}
+.rsstocks{border-left:2px solid var(--line);margin:0 0 6px 6px;padding-left:4px} .rsrow.stock{padding:2px;font-size:11px;grid-template-columns:106px 1fr 44px 84px}
+.sx{overflow-x:auto;flex:none} table.sts{font-size:11px} table.sts th,table.sts td{padding:4px 2px!important} table.sts .st{padding:1px 4px} table.sts th{background:var(--panel);cursor:pointer;white-space:nowrap} table.sts td{white-space:nowrap}
+table.sts td:nth-child(2){text-align:right} table.sts tr.sel td{background:#16233a} table.sts tr.off td{opacity:.55}
+.study{margin-top:14px;border-top:1px solid var(--line);padding-top:10px} .study>.muted{font-size:11px;margin:4px 0} .study tr{cursor:default}
+.verdict{margin-top:3px}
+.tight .rl,.tight .rv{font-size:10px}
+
+#rightTabs button{padding:3px 7px}
+.lead{display:inline-block;width:14px;color:var(--amber)}
+.lsec{margin:10px 0 4px;font-size:13px} .lsec a{cursor:pointer} .lsec a:hover{text-decoration:underline} .lsec .muted{font-size:11px}
+.lnote{font-size:11px;margin:6px 0} .lbar{display:flex;gap:8px;align-items:center} .lbar select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+#rightBody table.sts th{background:var(--bg)}
+
+/* public page only */
+.pages{display:flex;gap:16px;padding:6px 14px;border-bottom:1px solid var(--line);font-size:12px;overflow-x:auto;white-space:nowrap;flex:none}
+.pages a{color:var(--muted);text-decoration:none} .pages a:hover{color:var(--text)} .pages a.on{color:var(--text);font-weight:700}
+#sound{display:none}
+.badge.fresh{background:#0f2a1a;border-color:#1f5a35;color:var(--up)}
+.badge.stale{background:#33260c;border-color:#5a4416;color:var(--amber)}
+@media (max-width:1000px){
+  body{height:auto;min-height:100vh;overflow:auto}
+  header{flex-wrap:wrap;gap:8px 12px} #indices{order:9;flex:1 0 100%;overflow-x:auto}
+  main{display:flex;flex-direction:column;gap:18px}
+  .rightcol{order:-1} .mid{order:0} .left{order:1}
+  .head .seg{margin-left:0;max-width:100%;overflow-x:auto} .seg button{white-space:nowrap}
+  #rightBody{flex:none;max-height:75vh} #linesWrap{flex:none;height:320px} #rotWrap{flex:none;height:460px} #feed{height:240px}
+  .board{flex:none;height:300px}
+  #status{white-space:normal}
+}
+</style>
+<script src="d3.min.js"></script>
+</head>
+<body>
+<div class="disclaimer">Rule-based screens, not buy/sell advice · delayed snapshot, usually 5–10 min old · in a 60-day test
+the sector labels did not predict the next move · prices: Yahoo Finance</div>
+<nav class="pages" aria-label="Pages"><a href="./">Market Breadth</a><a href="./themes.html">US Sectors &amp; Themes</a><a href="./leaders.html">Leaders &amp; Laggards</a><a href="./tvscan.html">TV Scan</a><a href="./intraboard.html" class="on" aria-current="page">IntraBoard</a><a href="./themes-in.html">India</a></nav>
+<header>
+  <div class="brand"><span class="logo"></span>IntraBoard</div>
+  <nav id="tabs"></nav>
+  <div id="indices"></div>
+  <div class="breadth"><span class="up" id="nBull">▲ –</span><span class="dn" id="nBear">▼ –</span></div>
+  <div class="right">
+    <span id="live" class="badge">…</span>
+    <span id="clock" class="muted"></span>
+    <button id="sound" title="Sound alerts">🔕</button>
+  </div>
+</header>
+<div id="tape"><div id="tapeInner"></div></div>
+
+<main>
+  <section class="col left">
+    <div class="head"><h2>Market picture</h2><span class="muted" id="funnel"></span></div>
+    <div class="head"><label class="muted" id="benchL">vs <select id="bench"></select></label>
+      <div class="seg" id="picMode"><button data-p="lines">Lines</button><button data-p="sectors">Sectors</button><button data-p="strength">Strength</button><button data-p="stats">Stats</button></div>
+    </div>
+    <div id="chips"></div>
+    <div id="linesWrap"><svg id="lines"></svg></div>
+    <div id="rotWrap" hidden></div>
+    <div id="feed"></div>
+  </section>
+
+  <section class="col mid">
+    <div class="head"><h2>Board</h2><span class="muted">size = move × money traded · colour = % move · # = top-20 rank · ring = pick</span>
+      <div class="seg" id="boardMode"><button data-m="bubbles" class="on">Bubbles</button><button data-m="boxes">Boxes</button></div>
+    </div>
+    <div class="board bull"><svg id="bullSvg"></svg></div>
+    <div class="breadthbar"><span id="bbUp"></span><div><i id="bbFill"></i></div><span id="bbDn"></span></div>
+    <div class="board bear"><svg id="bearSvg"></svg></div>
+  </section>
+
+  <section class="col rightcol">
+    <div class="head">
+      <div class="seg" id="rightTabs">
+        <button data-t="picks" class="on">Picks</button>
+        <button data-t="narrative">Narrative <b id="nBias"></b></button>
+        <button data-t="leaders">Leaders</button>
+        <button data-t="contenders">Contenders <b id="nCont"></b></button>
+        <button data-t="radar">Radar <b id="nRadar"></b></button>
+      </div>
+    </div>
+    <div id="rightBody"></div>
+  </section>
+</main>
+
+<div id="status"></div>
+<div id="toast"></div>
+<script>
+const DATA = "https://raw.githubusercontent.com/sujitvarpe/breadth/intraboard-data/";
+const getJSON = async (f) => { const r = await fetch(DATA + f, { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); return r.json(); };
+// IntraBoard front end: polls /api/state every few seconds and redraws.
+const TZ = { us: "America/New_York", india: "Asia/Kolkata", crypto: "UTC" };
+const S = {
+  m: (location.hash.slice(1) || "us"), markets: [], data: null,
+  boardMode: "bubbles", tab: "picks", sound: false, seen: {}, first: {},
+};
+const $ = (id) => document.getElementById(id);
+const tip = Object.assign(document.createElement("div"), { className: "tip" });
+document.body.appendChild(tip);
+
+// ------------------------------------------------------------- formatting
+function fp(p) {
+  if (p == null || isNaN(p)) return "–";
+  const a = Math.abs(p);
+  if (a >= 1000) return p.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  if (a >= 1) return p.toFixed(2);
+  return p.toPrecision(4);
+}
+const pc = (x, d = 2) => (x == null || isNaN(x) ? "–" : (x > 0 ? "+" : "") + x.toFixed(d) + "%");
+const cls = (x) => (x > 0 ? "up" : x < 0 ? "dn" : "muted");
+const tm = (t) => new Date(t * 1000).toLocaleTimeString("en-GB", { timeZone: TZ[S.m], hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const hm = (t) => new Date(t * 1000).toLocaleTimeString("en-GB", { timeZone: TZ[S.m], hour: "2-digit", minute: "2-digit" });
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ------------------------------------------------------------------ sound
+let actx;
+function beep(up = true) {
+  if (!S.sound) return;
+  actx = actx || new AudioContext();
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.frequency.value = up ? 880 : 520; o.type = "sine";
+  g.gain.setValueAtTime(0.0001, actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.25, actx.currentTime + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.35);
+  o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.4);
+}
+$("sound").onclick = () => { S.sound = !S.sound; $("sound").textContent = S.sound ? "🔔" : "🔕"; if (S.sound) beep(); };
+function toast(text, side) {
+  const d = document.createElement("div");
+  d.className = "toast"; d.style.borderLeftColor = side > 0 ? "var(--up)" : side < 0 ? "var(--dn)" : "var(--amber)";
+  d.textContent = text; $("toast").appendChild(d);
+  setTimeout(() => d.remove(), 6000);
+}
+
+// --------------------------------------------------------------- controls
+document.querySelectorAll("#boardMode button").forEach((b) => (b.onclick = () => {
+  S.boardMode = b.dataset.m; document.querySelectorAll("#boardMode button").forEach((x) => x.classList.toggle("on", x === b)); renderBoard();
+}));
+document.querySelectorAll("#rightTabs button").forEach((b) => (b.onclick = () => {
+  S.tab = b.dataset.t; document.querySelectorAll("#rightTabs button").forEach((x) => x.classList.toggle("on", x === b)); renderRight();
+}));
+window.addEventListener("hashchange", () => { S.m = location.hash.slice(1) || "us"; S.data = null; S.sector = null; renderTabs(); poll(); });
+window.addEventListener("resize", () => S.data && renderAll());
+
+async function loadMarkets() {
+  try { const j = await getJSON("meta.json"); S.markets = j.markets; S.published = j.published; } catch (e) {}
+  if (S.markets.length && !S.markets.find((x) => x.key === S.m)) S.m = S.markets[0].key;
+  renderTabs();
+}
+function renderTabs() {
+  const flag = { us: "🇺🇸", india: "🇮🇳", crypto: "₿" };
+  $("tabs").innerHTML = S.markets.map((m) =>
+    `<button class="${m.key === S.m ? "on" : ""}" onclick="location.hash='${m.key}'"><span class="dot ${m.open ? "open" : ""}"></span>${flag[m.key] || ""} ${m.label}</button>`).join("");
+}
+
+// ------------------------------------------------------------------- poll
+async function poll() {
+  const m = S.m;
+  try {
+    const d = await getJSON(m + ".json");
+    if (m !== S.m) return;
+    S.data = d;
+    renderAll();
+  } catch (e) {
+    $("status").textContent = "could not load the data, trying again in a minute";
+  }
+}
+function notify(d) {
+  const evs = (d.events || []).filter((e) => e.kind === "pick" || e.kind === "radar");
+  const last = S.seen[d.market] || 0;
+  const fresh = evs.filter((e) => e.t > last).reverse();
+  if (evs.length) S.seen[d.market] = Math.max(last, ...evs.map((e) => e.t));
+  if (!S.first[d.market]) { S.first[d.market] = true; return; }   // don't replay history
+  fresh.slice(-4).forEach((e) => { toast(e.text, e.side); beep(e.side >= 0); });
+}
+
+function renderAll() {
+  const d = S.data;
+  if (!d || !d.ready) {
+    $("status").textContent = d ? `${d.label}: ${d.status}${d.error ? " · " + d.error : ""}` : "loading…";
+    return;
+  }
+  renderHeader(); renderPicture(); renderBoard(); renderRight();
+  $("status").textContent = `${d.label} · session ${d.session} · ${d.counts.stocks} symbols · ${d.hours || ""}`;
+}
+
+// ----------------------------------------------------------------- header
+function spark(arr, w = 60, h = 26, col) {
+  if (!arr || arr.length < 2) return "";
+  const mn = Math.min(...arr), mx = Math.max(...arr), r = mx - mn || 1;
+  const pts = arr.map((v, i) => `${(i / (arr.length - 1)) * w},${h - ((v - mn) / r) * (h - 2) - 1}`).join(" ");
+  return `<svg width="${w}" height="${h}"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.3"/></svg>`;
+}
+function renderHeader() {
+  const d = S.data;
+  $("indices").innerHTML = d.indices.map((i) => `<div class="idx"><span class="n">${esc(i.label)}</span>
+    <span class="p ${cls(i.pct)}">${fp(i.price)}</span>${spark(i.spark, 60, 26, i.pct >= 0 ? "#22c55e" : "#ef4444")}
+    <span class="c ${cls(i.pct)}">${pc(i.pct)}</span></div>`).join("");
+  $("nBull").textContent = `▲ Bullish ${d.counts.bull}`;
+  $("nBear").textContent = `▼ Bearish ${d.counts.bear}`;
+  ageBadge();
+  const movers = [...d.board].sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, 40);
+  $("tapeInner").innerHTML = movers.map((b) => `<span><b>${esc(b.sym)}</b> ${fp(b.price)} <span class="${cls(b.pct)}">(${pc(b.pct)})</span></span>`).join("");
+  $("funnel").textContent = `${d.counts.stocks} symbols → ${d.counts.contenders} contenders → ${d.counts.picks} picks`;
+  $("nBias").textContent = d.narrative ? d.narrative.bias.replace("LEANS ", "~") : "";
+  $("nCont").textContent = d.counts.contenders; $("nRadar").textContent = d.radar.length;
+  const tot = d.counts.bull + d.counts.bear || 1;
+  $("bbUp").textContent = "▲ " + d.counts.bull; $("bbDn").textContent = d.counts.bear + " ▼";
+  $("bbFill").style.width = (100 * d.counts.bull / tot) + "%";
+}
+
+// ---------------------------------------------------------- market picture
+function renderPicture() {
+  const d = S.data, c = d.chips;
+  const moodCls = c.mood === "RISK-ON" ? "on" : c.mood === "RISK-OFF" ? "off" : "mixed";
+  $("chips").innerHTML = [
+    `<span class="chip mood ${moodCls}">${c.mood}</span>`,
+    c.vix ? `<span class="chip">${esc(c.vix.label)} <b>${fp(c.vix.price)}</b> <span class="${cls(-c.vix.pct)}">${pc(c.vix.pct)}</span></span>` : "",
+    d.rotation?.market?.rvol ? `<span class="chip" title="Value traded on the whole board in the last ${d.rotation.money_min} min, against the usual for this time of day">Money <b>${d.rotation.market.rvol.toFixed(2)}×</b> usual</span>` : "",
+    c.leading ? `<span class="chip">Leading <b>${esc(c.leading[0])}</b> <span class="${cls(c.leading[1])}">${pc(c.leading[1])}</span></span>` : "",
+    c.lagging ? `<span class="chip">Lagging <b>${esc(c.lagging[0])}</b> <span class="${cls(c.lagging[1])}">${pc(c.lagging[1])}</span></span>` : "",
+    `<span class="chip"><span class="up">▲ ${d.counts.bull}</span> · <span class="dn">▼ ${d.counts.bear}</span></span>`,
+  ].join("");
+  renderRotation();
+  $("feed").innerHTML = d.events.map((e) => {
+    const ic = { pick: "⚡", left: "○", zone: "▣", retest: "◎", radar: "!" }[e.kind] || "·";
+    return `<div class="ev ${e.kind}"><span class="tm">${tm(e.t)}</span><span class="${cls(e.side)}">${ic}</span><span>${esc(e.text)}</span></div>`;
+  }).join("") || `<div class="empty">Events appear here as zones form and picks change.</div>`;
+}
+
+function drawLines() {
+  const d = S.data, svg = d3.select("#lines"), box = $("linesWrap").getBoundingClientRect();
+  const W = box.width, H = box.height, L = 150, R = 44, T = 10, B = 22;
+  svg.attr("viewBox", `0 0 ${W} ${H}`).selectAll("*").remove();
+  const times = d.lines.times;
+  if (times.length < 2) return;
+  const all = d.lines.series.flatMap((s) => s.pct.filter((v) => v != null));
+  const q = d3.quantile(all.map(Math.abs).sort(d3.ascending), 0.98) || 1;
+  const lim = Math.max(0.5, q * 1.1);
+  const x = d3.scaleLinear().domain([times[0], times[times.length - 1]]).range([L, W - R]);
+  const y = d3.scaleLinear().domain([-lim, lim]).range([H - B, T]).clamp(true);
+  svg.append("line").attr("x1", L).attr("x2", W - R).attr("y1", y(0)).attr("y2", y(0)).attr("stroke", "#3a4655").attr("stroke-dasharray", "3 3");
+  const ticks = x.ticks(6);
+  svg.selectAll(".xt").data(ticks).join("text").attr("x", (t) => x(t)).attr("y", H - 6).attr("fill", "#7d8a9b").attr("font-size", 10).attr("text-anchor", "middle").text((t) => hm(t));
+  y.ticks(6).forEach((v) => svg.append("text").attr("x", W - R + 6).attr("y", y(v) + 3).attr("fill", "#55606d").attr("font-size", 9).text((v > 0 ? "+" : "") + v + "%"));
+  const line = d3.line().defined((v) => v != null).x((v, i) => x(times[i])).y((v) => y(v)).curve(d3.curveMonotoneX);
+  const series = [...d.lines.series].sort((a, b) => (a.rank ? 1 : 0) - (b.rank ? 1 : 0));
+  const color = (v) => (v >= 0 ? d3.interpolateRgb("#1d4d33", "#34f08a")(Math.min(1, Math.abs(v) / lim)) : d3.interpolateRgb("#4d1d22", "#ff5a5a")(Math.min(1, Math.abs(v) / lim)));
+  series.forEach((s) => {
+    const lastv = [...s.pct].reverse().find((v) => v != null) ?? 0;
+    const top = s.rank && s.rank <= 3;
+    svg.append("path").attr("d", line(s.pct)).attr("fill", "none").attr("stroke", color(lastv))
+      .attr("stroke-width", top ? 2 : 0.8).attr("opacity", s.rank ? 0.95 : 0.35);
+    if (top) svg.append("text").attr("x", W - R - 2).attr("y", y(lastv) - 3).attr("text-anchor", "end").attr("font-size", 10).attr("font-weight", 700).attr("fill", "#fff").text(s.sym);
+  });
+  // sector labels at their average move, nudged apart
+  const secs = d.sectors.map((s) => ({ ...s, y: y(s.pct) })).sort((a, b) => a.y - b.y);
+  const gap = Math.min(12, (H - B - T) / Math.max(1, secs.length - 1)), lf = gap < 11 ? 8 : 10;
+  for (let i = 1; i < secs.length; i++) if (secs[i].y - secs[i - 1].y < gap) secs[i].y = secs[i - 1].y + gap;
+  const over = secs.length ? secs[secs.length - 1].y - (H - B) : 0;
+  if (over > 0) for (let i = secs.length - 1, lim = H - B; i >= 0; i--, lim -= gap) secs[i].y = Math.min(secs[i].y, lim);
+  secs.forEach((s) => {
+    svg.append("text").attr("x", 6).attr("y", s.y + 3).attr("font-size", lf).attr("font-weight", 700).attr("fill", "#d5dde8").text(s.name.toUpperCase().slice(0, 15));
+    svg.append("text").attr("x", L - 8).attr("y", s.y + 3).attr("text-anchor", "end").attr("font-size", lf).attr("fill", s.pct >= 0 ? "#22c55e" : "#ef4444").text(pc(s.pct));
+  });
+}
+
+// ------------------------------------------------------------------ board
+function renderBoard() {
+  if (!S.data) return;
+  drawSide("#bullSvg", S.data.board.filter((b) => b.pct > 0), 1);
+  drawSide("#bearSvg", S.data.board.filter((b) => b.pct < 0), -1);
+}
+function drawSide(sel, items, side) {
+  const svg = d3.select(sel), el = document.querySelector(sel).parentNode.getBoundingClientRect();
+  const W = el.width, H = el.height;
+  svg.attr("viewBox", `0 0 ${W} ${H}`).selectAll("*").remove();
+  if (!items.length) return;
+  const val = (b) => Math.max(0.03, Math.abs(b.pct)) * Math.sqrt(Math.max(1, b.turnover));
+  items = items.sort((a, b) => val(b) - val(a)).slice(0, 160);
+  const maxPct = Math.max(1, d3.max(items, (b) => Math.abs(b.pct)));
+  const fill = (b) => side > 0
+    ? d3.interpolateRgb("#1f6b3d", "#2fe07a")(Math.min(1, Math.abs(b.pct) / maxPct))
+    : d3.interpolateRgb("#7a2329", "#ff4d4d")(Math.min(1, Math.abs(b.pct) / maxPct));
+  const root = d3.hierarchy({ children: items }).sum((b) => (b.sym ? val(b) : 0));
+  let nodes;
+  if (S.boardMode === "bubbles") {
+    d3.pack().size([W, H]).padding(2)(root);
+    nodes = root.leaves().map((n) => ({ b: n.data, x: n.x, y: n.y, r: n.r }));
+  } else {
+    d3.treemap().size([W, H]).padding(1.5).round(true)(root);
+    nodes = root.leaves().map((n) => ({ b: n.data, x0: n.x0, y0: n.y0, w: n.x1 - n.x0, h: n.y1 - n.y0 }));
+  }
+  const g = svg.selectAll("g").data(nodes).join("g").attr("class", "bub").classed("dim", (n) => S.sector && n.b.sector !== S.sector)
+    .on("mousemove", (ev, n) => showTip(ev, n.b)).on("mouseleave", () => (tip.style.display = "none"))
+    .on("click", (ev, n) => openSym(n.b.sym));
+  if (S.boardMode === "bubbles") {
+    g.attr("transform", (n) => `translate(${n.x},${n.y})`);
+    g.append("circle").attr("r", (n) => n.r).attr("fill", (n) => fill(n.b))
+      .attr("stroke", (n) => (n.b.pick ? "#fff" : n.b.rank ? (side > 0 ? "#9ff5c1" : "#ffb0b0") : "none"))
+      .attr("stroke-width", (n) => (n.b.pick ? 3 : n.b.rank ? 1 : 0));
+    g.each(function (n) {
+      const s = d3.select(this), r = n.r, b = n.b;
+      if (r < 11) return;
+      const fs = Math.max(7, Math.min(22, r / 2.6, (1.7 * r) / (b.sym.length * 0.62)));
+      if (b.rank && r > 22) s.append("text").attr("y", -fs * 1.05).attr("text-anchor", "middle").attr("font-size", fs * 0.5).attr("fill", "#fffc").text("#" + b.rank);
+      s.append("text").attr("y", r > 22 ? -fs * 0.1 : fs * 0.35).attr("text-anchor", "middle").attr("font-size", fs).attr("font-weight", 800).attr("fill", "#fff").text(b.sym);
+      if (r > 22) s.append("text").attr("y", fs * 0.95).attr("text-anchor", "middle").attr("font-size", fs * 0.62).attr("font-weight", 700).attr("fill", "#fff").text(pc(b.pct));
+      if (r > 38) s.append("text").attr("y", fs * 1.7).attr("text-anchor", "middle").attr("font-size", fs * 0.48).attr("fill", "#fffb").text(fp(b.price));
+    });
+  } else {
+    g.attr("transform", (n) => `translate(${n.x0},${n.y0})`);
+    g.append("rect").attr("width", (n) => n.w).attr("height", (n) => n.h).attr("rx", 3).attr("fill", (n) => fill(n.b))
+      .attr("stroke", (n) => (n.b.pick ? "#fff" : "none")).attr("stroke-width", 2);
+    g.each(function (n) {
+      if (n.w < 34 || n.h < 18) return;
+      const fs = Math.max(9, Math.min(18, Math.min(n.w / 5, n.h / 2.8)));
+      const s = d3.select(this);
+      s.append("text").attr("x", 5).attr("y", fs + 2).attr("font-size", fs).attr("font-weight", 800).attr("fill", "#fff").text((n.b.rank ? "#" + n.b.rank + " " : "") + n.b.sym);
+      if (n.h > fs * 2.4) s.append("text").attr("x", 5).attr("y", fs * 2.2 + 2).attr("font-size", fs * 0.7).attr("fill", "#fff").text(pc(n.b.pct));
+    });
+  }
+}
+function showTip(ev, b) {
+  tip.style.display = "block";
+  tip.style.left = Math.min(innerWidth - 200, ev.clientX + 14) + "px";
+  tip.style.top = ev.clientY + 14 + "px";
+  const turn = b.turnover >= 1e9 ? (b.turnover / 1e9).toFixed(2) + "B" : (b.turnover / 1e6).toFixed(1) + "M";
+  tip.innerHTML = `<b>${esc(b.sym)}</b> <span class="muted">${esc(b.sector)}</span><br>
+    <span class="${cls(b.pct)}" style="font-size:16px;font-weight:800">${pc(b.pct)}</span> ${fp(b.price)}<br>
+    <span class="muted">traded ${turn}${b.rank ? " · rank #" + b.rank : ""}${b.pick ? " · PICK" : ""}</span>`;
+}
+function openSym(sym) {
+  const c = S.data.contenders.find((x) => x.sym === sym);
+  if (c) {
+    S.tab = c && S.data.picks[c.side > 0 ? "bull" : "bear"].some((p) => p.sym === sym) ? "picks" : "contenders";
+    document.querySelectorAll("#rightTabs button").forEach((x) => x.classList.toggle("on", x.dataset.t === S.tab));
+    S.highlight = sym; renderRight();
+    const el = document.querySelector(`[data-sym="${CSS.escape(sym)}"]`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  } else toast(`${sym}: no live zone yet — not a contender`, 0);
+}
+
+// ------------------------------------------------------------ right panel
+function renderRight() {
+  const d = S.data; if (!d) return;
+  const body = $("rightBody");
+  if (S.tab === "picks") {
+    const bull = d.picks.bull.map(card).join("") || `<div class="empty">No bullish picks right now</div>`;
+    const bear = d.picks.bear.map(card).join("") || `<div class="empty">No bearish picks right now</div>`;
+    body.innerHTML = bull + `<div class="sidehdr"><span class="up">bullish ▲</span> · <span class="dn">▼ bearish</span></div>` + bear;
+    body.querySelectorAll("canvas").forEach(drawCard);
+  } else if (S.tab === "leaders") {
+    body.innerHTML = leadersHTML();
+  } else if (S.tab === "narrative") {
+    body.innerHTML = narrativeHTML(d);
+  } else if (S.tab === "contenders") {
+    body.innerHTML = `<table class="ct"><tr><th>Symbol</th><th>#</th><th>Move</th><th>Zone</th><th>To zone</th><th>R:R</th><th>Flow</th><th>Conv</th><th>Narrative</th></tr>` +
+      d.contenders.map((c) => `<tr data-sym="${esc(c.sym)}" onclick="window.open('${c.tv}','_blank')" style="${S.highlight === c.sym ? "outline:1px solid #fff" : ""}">
+        <td><b class="${cls(c.side)}">${c.side > 0 ? "▲" : "▼"} ${esc(c.sym)}</b>${c.event_risk ? ' <span class="tag red">event</span>' : ""}</td>
+        <td>${c.rank}</td><td class="${cls(c.pct)}">${pc(c.pct)}</td><td>${fp(c.zone[0])}–${fp(c.zone[1])}</td>
+        <td>${c.retest ? '<span class="tag amber">retest</span>' : c.dist_pct.toFixed(2) + "%"}</td>
+        <td>${c.rr}</td><td>${c.flow}/${c.flow_max}</td><td>${c.conv}/${c.conv_max}</td><td>${c.narr ? verdictTag(c.narr) : "–"}</td></tr>`).join("") + `</table>`;
+  } else {
+    body.innerHTML = d.radar.map((r) => `<div class="rd" onclick="window.open('https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(r.sym))}','_blank')">
+      <span class="muted">${hm(r.t)}</span><span class="s ${cls(r.side)}">${esc(r.sym)}</span><span>${esc(r.text)} <span class="muted">· ${esc(r.sector)}</span></span></div>`).join("")
+      || `<div class="empty">Radar starts 15 minutes after the open: sharp moves, volume spikes, high/low breaks${S.m === "crypto" ? ", OI jumps" : ""}.</div>`;
+  }
+}
+const tvSym = (s) => (S.m === "india" ? "NSE:" + s : S.m === "crypto" ? "BINANCE:" + s + "USDT.P" : s);
+
+function card(c) {
+  const bull = c.side > 0;
+  const dots = "●".repeat(c.conv) + "○".repeat(c.conv_max - c.conv);
+  const t1 = c.targets[0], t2 = c.targets[1];
+  return `<div class="card ${bull ? "" : "bear"} ${S.highlight === c.sym ? "hl" : ""}" data-sym="${esc(c.sym)}">
+    <div class="top"><span class="rk">#${c.rank}</span><span class="${bull ? "up" : "dn"}">${bull ? "▲" : "▼"}</span>
+      <span class="sym">${esc(c.sym)}</span><span class="sec">${esc(c.sector)}</span>
+      <span class="tags">
+        ${c.retest ? '<span class="tag amber">at zone</span>' : ""}
+        ${c.oi_chg != null ? `<span class="tag">OI ${pc(c.oi_chg, 1)}</span>` : ""}
+        <span class="tag" title="Conviction: rank, sector, breadth, VWAP${S.m === "crypto" ? ", OI" : ""}"><span class="dots ${bull ? "up" : "dn"}">${dots}</span></span>
+        <span class="tag" title="Order flow: VWAP, POC, buy volume, recent delta">flow ${c.flow}/${c.flow_max}</span>
+        <span class="tag"><a href="${c.tv}" target="_blank">TV ↗</a></span>
+      </span></div>
+    <div class="mid"><div><div class="big ${bull ? "up" : "dn"}">${pc(c.pct)}</div>
+      <div class="px">${fp(c.price)} <span class="${cls(c.chg)}">${c.chg >= 0 ? "+" : ""}${fp(c.chg)}</span></div>
+      <div class="px">${c.retest ? "price in zone" : c.dist_pct.toFixed(2) + "% to zone"}</div>${sectorTag(c.sector)}</div>
+      <canvas data-sym="${esc(c.sym)}"></canvas></div>
+    <div class="grid">
+      <div class="cell"><div class="l">Zone</div><div class="v">${fp(c.zone[0])} – ${fp(c.zone[1])}</div></div>
+      <div class="cell"><div class="l">${bull ? "Stop S1" : "Stop R1"}</div><div class="v">${fp(c.stop)}</div></div>
+      <div class="cell"><div class="l">T1${t1 && t1.proj ? " proj" : ""} / T2</div><div class="v">${t1 ? fp(t1.p) : "–"}${t2 ? " / " + fp(t2.p) : ""}</div></div>
+      <div class="cell"><div class="l">R : R</div><div class="v ${c.rr >= 2 ? (bull ? "up" : "dn") : ""}">1 : ${c.rr}</div></div>
+    </div>${c.narr ? narrBlock(c) : ""}</div>`;
+}
+function drawCard(cv) {
+  const c = [...S.data.picks.bull, ...S.data.picks.bear].find((x) => x.sym === cv.dataset.sym);
+  if (!c) return;
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const x = cv.getContext("2d"); x.scale(dpr, dpr);
+  const sp = c.spark, levels = [c.zone[0], c.zone[1], c.stop, ...(c.targets[0] ? [c.targets[0].p] : [])];
+  const mn = Math.min(...sp, ...levels), mx = Math.max(...sp, ...levels), r = mx - mn || 1;
+  const Y = (v) => h - 4 - ((v - mn) / r) * (h - 8), X = (i) => (i / (sp.length - 1)) * (w - 30);
+  const bull = c.side > 0, col = bull ? "#22c55e" : "#ef4444";
+  x.fillStyle = bull ? "#22c55e33" : "#ef444433";
+  x.fillRect(0, Y(c.zone[1]), w, Math.max(2, Y(c.zone[0]) - Y(c.zone[1])));
+  // labels on the right edge, pushed apart so they never overlap
+  const labs = [{ v: c.stop, col: "#9aa4b1", t: "STOP", line: true }, { v: c.z, col, t: "ZONE" }];
+  if (c.targets[0]) labs.push({ v: c.targets[0].p, col: "#f5b83d", t: "T1", line: true });
+  labs.forEach((l) => (l.y = Y(l.v) + 3));
+  labs.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labs.length; i++) if (labs[i].y - labs[i - 1].y < 10) labs[i].y = labs[i - 1].y + 10;
+  const ov = labs[labs.length - 1].y - (h - 1); if (ov > 0) labs.forEach((l) => (l.y -= ov));
+  labs.forEach((l) => {
+    if (l.line) { x.strokeStyle = l.col; x.setLineDash([3, 3]); x.beginPath(); x.moveTo(0, Y(l.v)); x.lineTo(w - 30, Y(l.v)); x.stroke(); x.setLineDash([]); }
+    x.fillStyle = l.col; x.font = "bold 9px sans-serif"; x.fillText(l.t, w - 27, l.y);
+  });
+  x.strokeStyle = col; x.lineWidth = 1.6; x.beginPath();
+  sp.forEach((v, i) => (i ? x.lineTo(X(i), Y(v)) : x.moveTo(X(i), Y(v)))); x.stroke();
+  x.fillStyle = "#fff"; x.beginPath(); x.arc(X(sp.length - 1), Y(sp[sp.length - 1]), 3, 0, 7); x.fill();
+}
+
+// -------------------------------------------------------------- narrative
+const VCLS = { CONFIRMS: "v-with", "LEANS WITH": "v-lean", MIXED: "v-mixed", FIGHTS: "v-against" };
+function verdictTag(n) { return `<span class="vtag ${VCLS[n.verdict] || ""}">${n.verdict === "FIGHTS" ? "FIGHTS" : n.verdict}</span>`; }
+function list(items, cls) { return items.length ? `<ul class="nl ${cls}">${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""; }
+function narrBlock(c) {
+  const n = c.narr, open = S.open && S.open[c.sym];
+  return `<div class="narr">
+    <div class="nhead" onclick="toggleN('${esc(c.sym)}')">${verdictTag(n)}<span class="nsum">${esc(n.summary)}</span><span class="chev">${open ? "▾" : "▸"}</span></div>
+    ${open ? `<div class="nbody">${n.pro.length ? `<div class="nlab up">Supports the ${c.side > 0 ? "long" : "short"}</div>` + list(n.pro, "pro") : ""}
+      ${n.con.length ? `<div class="nlab dn">Against it</div>` + list(n.con, "con") : ""}
+      ${n.context.length ? `<div class="nlab muted">Context</div>` + list(n.context, "ctx") : ""}
+      ${n.has_flow ? "" : `<div class="muted" style="font-size:11px">Partial read so far — full data loads within a minute of a name becoming a contender.</div>`}
+    </div>` : ""}</div>`;
+}
+window.toggleN = (sym) => { S.open = S.open || {}; S.open[sym] = !S.open[sym]; renderRight(); };
+function narrativeHTML(d) {
+  const n = d.narrative;
+  if (!n) return `<div class="empty">Narrative loads once the first order-flow refresh completes.</div>`;
+  const bc = n.bias.includes("BULL") ? "up" : n.bias.includes("BEAR") ? "dn" : "muted";
+  const picks = [...d.picks.bull, ...d.picks.bear].filter((c) => c.narr);
+  return `<div class="nmkt"><div class="nbias ${bc}">${n.bias}</div><div class="muted" style="font-size:11px">${esc(d.label)} market read · source ${esc(n.source)} · ${hm(n.updated)}</div></div>
+    <div class="ncase bullc"><div class="nlab up">▲ Bull case</div>${list(n.bull, "pro") || '<div class="muted">nothing bullish stands out</div>'}</div>
+    <div class="ncase bearc"><div class="nlab dn">▼ Bear case</div>${list(n.bear, "con") || '<div class="muted">nothing bearish stands out</div>'}</div>
+    ${n.context.length ? `<div class="ncase"><div class="nlab muted">Context</div>${list(n.context, "ctx")}</div>` : ""}
+    <div class="nlab" style="margin:10px 2px 6px">Picks</div>
+    ${picks.map((c) => `<div class="npick" onclick="openSym('${esc(c.sym)}')"><b class="${c.side > 0 ? "up" : "dn"}">${c.side > 0 ? "▲" : "▼"} ${esc(c.sym)}</b> ${verdictTag(c.narr)}<div>${esc(c.narr.summary)}</div></div>`).join("") || '<div class="empty">No picks right now</div>'}`;
+}
+
+// ------------------------------------------------------------------- boot (public snapshot)
+const STALE_S = 25 * 60;
+function agoText(s) { return s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago"; }
+function ageBadge() {
+  const d = S.data; if (!d || !d.ready) return;
+  const now = Date.now() / 1000, live = $("live"), pub = now - (S.published || d.updated), age = Math.max(0, now - d.updated);
+  const stale = pub > STALE_S || (d.open && age > STALE_S);
+  live.textContent = stale ? "STALE" : d.open ? "DELAYED" : "CLOSED";
+  live.className = "badge " + (stale ? "stale" : d.open ? "fresh" : "closed");
+  live.title = stale ? "The scanner has not published recently, so these prices are old" : "";
+  $("clock").textContent = d.open || stale ? `updated ${agoText(age)}` : `last session ${d.session}`;
+}
+loadMarkets().then(poll);
+setInterval(() => document.hidden || loadMarkets().then(poll), 60000);
+document.addEventListener("visibilitychange", () => document.hidden || loadMarkets().then(poll));
+setInterval(ageBadge, 5000);
+</script>
+<script>
+// Market picture views: Lines | Sectors (rotation ring) | Strength (RS bars) | Stats (table + track record)
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+S.pic = store.get("ib.pic") || "sectors";
+S.openSec = {}; S.study = {}; S.sort = { k: "rs", d: -1 };
+const UP = "#22c55e", DN = "#ef4444";
+const num = (x, d = 2) => (x == null || isNaN(x) ? "–" : (x > 0 ? "+" : "") + x.toFixed(d));
+const mult = (x) => (x == null ? "–" : x.toFixed(2) + "×");
+const HELP = {
+  Leading: "Ahead of the benchmark and holding or gaining over the last 30 min",
+  Weakening: "Ahead of the benchmark but losing ground over the last 30 min",
+  Improving: "Behind the benchmark but catching up over the last 30 min",
+  Lagging: "Behind the benchmark and not clearly catching up",
+  "In line": "Within 0.10 points of the benchmark",
+};
+const SICON = { Leading: "▲", Weakening: "◥", Improving: "◢", Lagging: "▼", "In line": "=" };
+const stCls = (s) => "st st-" + (s || "").replace(" ", "").toLowerCase();
+const stTag = (s) => (s ? `<span class="${stCls(s)}" title="${HELP[s]}">${SICON[s]} ${s}</span>` : "–");
+
+function bench() {
+  const r = S.data.rotation, b = store.get("ib.bench." + S.m);
+  return r.benches.includes(b) ? b : r.default;
+}
+// one flat row per sector for the chosen benchmark
+function rotRows() {
+  const b = bench();
+  return S.data.rotation.sectors.map((s) => ({ ...s, ...(s.by[b] || {}) }));
+}
+function sectorTag(name) {
+  const r = S.data && S.data.rotation; if (!r) return "";
+  const s = rotRows().find((x) => x.name === name);
+  return s ? `<div class="px" title="${esc(name)} vs ${esc(bench())}: ${num(s.rs)}. ${HELP[s.state] || ""}">sector ${(s.state || "–").toLowerCase()}</div>` : "";
+}
+
+document.querySelectorAll("#picMode button").forEach((b) => (b.onclick = () => { S.pic = b.dataset.p; store.set("ib.pic", S.pic); S.data && S.data.ready && renderRotation(true); }));
+$("bench").onchange = (e) => { store.set("ib.bench." + S.m, e.target.value); renderAll(); };
+
+// choosing a sector anywhere lights it on the board and lists its leaders on the right
+window.pickSector = (name) => {
+  S.sector = S.sector === name ? null : name;
+  if (S.sector) { S.tab = "leaders"; document.querySelectorAll("#rightTabs button").forEach((x) => x.classList.toggle("on", x.dataset.t === S.tab)); $("rightBody").scrollTop = 0; }
+  renderBoard(); renderRotation(true); renderRight();
+};
+window.toggleSec = (name) => { const o = (S.openSec[S.m + name] = !S.openSec[S.m + name]); if (o !== (S.sector === name)) pickSector(name); else renderRotation(true); };
+window.sortStats = (k) => { S.sort = { k, d: S.sort.k === k ? -S.sort.d : -1 }; renderRotation(true); };
+
+function renderRotation(force) {
+  document.querySelectorAll("#picMode button").forEach((x) => x.classList.toggle("on", x.dataset.p === S.pic));
+  const isLines = S.pic === "lines", r = S.data.rotation, w = $("rotWrap");
+  $("linesWrap").hidden = !isLines; $("feed").hidden = !isLines; w.hidden = isLines; $("benchL").hidden = isLines || !r;
+  if (isLines) { S.rotKey = null; drawLines(); return; }
+  if (!r) { S.rotKey = null; w.innerHTML = `<div class="empty">Sector data is not available for this update.</div>`; return; }
+  const opts = r.benches.map((b) => `<option ${b === bench() ? "selected" : ""}>${esc(b)}</option>`).join("");
+  if ($("bench").dataset.o !== S.m + opts) { $("bench").innerHTML = opts; $("bench").dataset.o = S.m + opts; }
+  // the page polls every 5 s; redraw only on new data so animation, scroll and hover survive
+  const box = w.getBoundingClientRect(), key = [S.m, S.data.updated, bench(), S.pic, Math.round(box.width), Math.round(box.height)].join();
+  if (!force && key === S.rotKey) return;
+  S.rotKey = key;
+  const top = w.scrollTop, same = w.dataset.v === S.pic + S.m;
+  w.dataset.v = S.pic + S.m;
+  tip.style.display = "none";
+  ({ sectors: drawRing, strength: drawStrength, stats: drawStats })[S.pic](w, r);
+  w.scrollTop = same ? top : 0;
+}
+
+function secTip(ev, s) {
+  tip.style.display = "block";
+  tip.style.left = Math.min(innerWidth - 270, ev.clientX + 14) + "px";
+  tip.style.top = Math.min(innerHeight - 210, ev.clientY + 14) + "px";
+  const row = (l, v) => `<tr><td class="muted">${l}</td><td>${v}</td></tr>`;
+  tip.innerHTML = `<b>${esc(s.name)}</b> ${stTag(s.state)}<table class="tt">
+    ${row("Average move", pc(s.pct))}${row("vs " + esc(bench()), num(s.rs))}${row("Change in 30 min", num(s.mom))}
+    ${row("Stocks up", Math.round(s.up) + "% of " + s.n)}
+    ${s.rel != null ? row("Money vs usual", mult(s.rel)) + row("Share of money", `${s.share.toFixed(1)}% (usual ${s.usual_share.toFixed(1)}%)`) : ""}
+    ${s.top ? row("Most traded", `${esc(s.top.sym)} ${Math.round(s.top.share)}%`) : ""}</table>`;
+}
+const hideTip = () => (tip.style.display = "none");
+
+// ---------------------------------------------------------------- rotation ring
+function moneyLines(r, rows) {
+  if (!r.has_volume) return `<div class="muted">No money flow here: the free crypto feed has no usable 5-min volume. It needs the OpenMarket key.</div>`;
+  if (!r.market.rvol) return `<div class="muted">Money flow needs at least two earlier sessions of volume.</div>`;
+  const nm = (s) => `<a onclick="pickSector('${esc(s.name)}')">${esc(s.name)} <span class="${cls(s.pct)}">${s.pct >= 0 ? "▲" : "▼"}</span> ${mult(s.rel)}</a>`;
+  const by = (k, d) => rows.filter((s) => s.money === k).sort((a, b) => d * (a.rel - b.rel)).slice(0, 4).map(nm).join(", ") || "none";
+  return `<div><b>Money arriving</b> ${by("arriving", -1)}</div><div><b>Money leaving</b> ${by("leaving", 1)}</div>
+    <div class="muted">${r.money_min} min to ${hm(r.money_to)}, against the usual for this time · ▲▼ is the price move</div>`;
+}
+function drawRing(w, r) {
+  const rows = rotRows().sort((a, b) => b.pct - a.pct);
+  w.innerHTML = `<div class="mline">${moneyLines(r, rows)}</div><div id="ring"><svg></svg></div>
+    <div class="rnote muted">${r.market.rvol ? "Bubble = share of money traded · ring = money arriving · lines pair sectors losing share with those gaining (estimate)" : "Bubbles are equal size: no volume data"} · click a sector for its leaders</div>`;
+  $("ring").style.minHeight = Math.max(300, Math.ceil(rows.length / 2) * (rows.length > 24 ? 22.5 : 27) + 24) + "px";
+  const el = $("ring").getBoundingClientRect(), W = el.width, H = el.height, cx = W / 2, cy = H / 2;
+  const svg = d3.select("#ring svg").attr("viewBox", `0 0 ${W} ${H}`);
+  const rx = Math.max(60, W / 2 - 124), n = rows.length, tight = n > 24, ry = Math.max(70, H / 2 - (tight ? 16 : 34));
+  const maxShare = d3.max(rows, (s) => s.share || 0) || 0, cap = Math.min(30, tight ? 15 : Math.PI * Math.min(rx, ry) / n * 0.85);
+  const lim = Math.max(0.5, d3.max(rows, (s) => Math.abs(s.pct)));
+  const col = (p) => d3.interpolateRgb("#4a5361", p >= 0 ? UP : DN)(Math.min(1, 0.3 + 0.7 * Math.abs(p) / lim));
+  svg.classed("tight", tight);
+  const at = {};
+  rows.forEach((s, i) => {   // clockwise from the top: strongest on the right, weakest back on the left
+    const right = Math.ceil(n / 2), k = i < right ? i : n - 1 - i, m = i < right ? right : n - right;
+    const v = m > 1 ? -0.95 + 1.9 * k / (m - 1) : 0;      // even steps down each side, so labels never collide
+    s.side = i < right ? 1 : -1; s.x = cx + s.side * rx * Math.sqrt(1 - v * v); s.y = cy + ry * v;
+    s.r = maxShare ? Math.max(6, cap * Math.sqrt((s.share || 0) / maxShare)) : cap * 0.55;
+    at[s.name] = s;
+  });
+  svg.append("ellipse").attr("cx", cx).attr("cy", cy).attr("rx", rx).attr("ry", ry).attr("fill", "none").attr("stroke", "#1b2430").attr("stroke-dasharray", "2 5");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, mx = d3.max(r.flows, (f) => f.pp) || 1;
+  r.flows.forEach((f, i) => {
+    const a = at[f.from], b = at[f.to]; if (!a || !b) return;
+    const q = 0.35, mxp = (a.x + b.x) / 2, myp = (a.y + b.y) / 2;
+    const path = `M${a.x},${a.y}Q${cx + (mxp - cx) * q},${cy + (myp - cy) * q} ${b.x},${b.y}`;
+    const on = !S.sector || S.sector === f.from || S.sector === f.to, wd = 1 + 4 * f.pp / mx;
+    const gr = svg.append("linearGradient").attr("id", "fg" + i).attr("gradientUnits", "userSpaceOnUse").attr("x1", a.x).attr("y1", a.y).attr("x2", b.x).attr("y2", b.y);
+    gr.append("stop").attr("offset", 0).attr("stop-color", "#5b6675"); gr.append("stop").attr("offset", 1).attr("stop-color", "#5b8cff");
+    const g = svg.append("g").attr("opacity", on ? 1 : 0.12);
+    g.append("path").attr("d", path).attr("fill", "none").attr("stroke", `url(#fg${i})`).attr("stroke-width", wd).attr("opacity", 0.5);
+    if (!still) for (let k = 0; k < 2; k++) g.append("circle").attr("r", 2).attr("fill", "#b9ccff")
+      .append("animateMotion").attr("dur", "4s").attr("begin", -(k * 2 + i * 0.4) + "s").attr("repeatCount", "indefinite").attr("path", path);
+  });
+  // share of stocks up
+  const up = 100 * S.data.counts.bull / (S.data.counts.stocks || 1), arc = d3.arc().innerRadius(30).outerRadius(36), c = svg.append("g").attr("transform", `translate(${cx},${cy})`);
+  c.append("circle").attr("r", 39).attr("fill", "#0c1118");
+  c.append("path").attr("d", arc({ startAngle: 0, endAngle: up / 50 * Math.PI })).attr("fill", UP);
+  c.append("path").attr("d", arc({ startAngle: up / 50 * Math.PI, endAngle: 2 * Math.PI })).attr("fill", DN);
+  c.append("text").attr("text-anchor", "middle").attr("y", 3).attr("fill", "#e6edf5").attr("font-size", 16).attr("font-weight", 800).text(Math.round(up) + "%");
+  c.append("text").attr("text-anchor", "middle").attr("y", 16).attr("fill", "#7d8a9b").attr("font-size", 9).text(S.m === "crypto" ? "coins up" : "stocks up");
+  const g = svg.selectAll("g.sec").data(rows).join("g").attr("class", "sec").attr("opacity", (s) => (!S.sector || S.sector === s.name ? 1 : 0.35))
+    .on("mousemove", secTip).on("mouseleave", hideTip).on("click", (ev, s) => pickSector(s.name));
+  g.filter((s) => s.money === "arriving").append("circle").attr("cx", (s) => s.x).attr("cy", (s) => s.y).attr("r", (s) => s.r + 5).attr("fill", "none").attr("stroke", "#5b8cff").attr("stroke-width", 1.5);
+  g.append("circle").attr("cx", (s) => s.x).attr("cy", (s) => s.y).attr("r", (s) => s.r).attr("fill", (s) => col(s.pct)).attr("stroke", "#0c1118").attr("stroke-width", 2);
+  g.each(function (s) {
+    const e = d3.select(this), x = s.x + s.side * (s.r + 9), y = s.y - 1, an = s.side > 0 ? "start" : "end";
+    e.append("circle").attr("cx", s.x).attr("cy", s.y).attr("r", Math.max(tight ? 11 : 16, s.r)).attr("fill", "transparent");
+    e.append("text").attr("x", x).attr("y", y).attr("text-anchor", an).attr("class", "rl").text(s.name.length > 17 ? s.name.slice(0, 16) + "…" : s.name);
+    const t = e.append("text").attr("x", x).attr("y", y + (tight ? 10 : 12)).attr("text-anchor", an).attr("class", "rv");
+    t.append("tspan").attr("fill", s.pct >= 0 ? UP : "#ff6b6b").text(pc(s.pct));
+    if (s.rel != null) t.append("tspan").attr("fill", "#9aa7b7").text(`  ${mult(s.rel)}`);
+  });
+}
+
+// ------------------------------------------------------------ relative strength
+function drawStrength(w, r) {
+  const b = bench(), bp = r.bench_pct[b], rows = rotRows().sort((x, y) => y.rs - x.rs);
+  const open = rows.filter((s) => S.openSec[S.m + s.name]);
+  const stocks = (s) => S.data.board.filter((x) => x.sector === s.name).map((x) => ({ ...x, rs: x.pct - bp })).sort((x, y) => y.rs - x.rs);
+  const secMax = Math.max(0.5, d3.max(rows, (s) => Math.abs(s.rs)));
+  const bar = (v, m) => `<div class="rsbar"><i class="${v >= 0 ? "p" : "n"}" style="width:${Math.min(50, 50 * Math.abs(v) / m)}%"></i></div>`;
+  w.innerHTML = `<div class="rshead"><b>Relative strength</b> <span class="muted">sector move minus ${esc(b)} (${pc(bp)}) · click to see stocks</span></div>` +
+    rows.map((s) => {
+      const o = open.includes(s), st = o ? stocks(s) : [], m = o ? Math.max(secMax, d3.max(st, (x) => Math.abs(x.rs))) : 1;
+      return `<div class="rsrow ${S.sector === s.name ? "sel" : ""}" data-s="${esc(s.name)}" onclick="toggleSec('${esc(s.name)}')">
+        <span class="nm">${o ? "▾" : "▸"} ${esc(s.name)}</span>${bar(s.rs, secMax)}<b class="${cls(s.rs)}">${num(s.rs)}</b>${stTag(s.state)}</div>` +
+        (o ? `<div class="rsstocks">` + st.map((x) => `<div class="rsrow stock" onclick="openSym('${esc(x.sym)}')"><span class="nm">${esc(x.sym)}</span>${bar(x.rs, m)}<b class="${cls(x.rs)}">${num(x.rs)}</b><span class="muted">${x.pick ? "PICK" : x.rank ? "#" + x.rank : ""}</span></div>`).join("") + `</div>` : "");
+    }).join("");
+  w.querySelectorAll(".rsrow[data-s]").forEach((e) => { const s = rows.find((x) => x.name === e.dataset.s); e.onmousemove = (ev) => secTip(ev, s); e.onmouseleave = hideTip; });
+}
+
+// ------------------------------------------------------------------------ stats
+async function loadStudy(m) {
+  const c = S.study[m];
+  if (c && Date.now() - c.at < 600000) return;
+  S.study[m] = { at: Date.now(), d: c && c.d };
+  try { S.study[m].d = await getJSON("study_" + m + ".json"); } catch (e) { S.study[m].at = 0; return; }
+  if (m === S.m && S.pic === "stats" && S.data) renderRotation(true);
+}
+function drawStats(w, r) {
+  loadStudy(S.m);
+  const cols = [
+    ["name", "Sector", "", (s) => `<span title="${s.n} symbols">${esc(s.name)}</span>`],
+    ["state", "State", "Relative strength now and its direction over 30 min", (s) => stTag(s.state)],
+    ["rs", "RS", "Sector move minus the benchmark, in points", (s) => `<span class="${cls(s.rs)}">${num(s.rs)}</span>`],
+    ["mom", "30m", "Change in RS over the last 30 min", (s) => `<span class="${cls(s.mom)}">${num(s.mom)}</span>`],
+    ["rs_multi", `${r.sessions}d`, `RS over the last ${r.sessions} sessions, today included`, (s) => `<span class="${cls(s.rs_multi)}">${num(s.rs_multi, 1)}</span>`],
+    ["rel", "Money", `Value traded in the last ${r.money_min} min against the usual for this time, adjusted for the whole market`, (s) => mult(s.rel)],
+    ["rel_day", "Day", "The same for the whole session so far", (s) => mult(s.rel_day)],
+    ["up", "Up", "Share of the sector's stocks up on the day", (s) => Math.round(s.up) + "%"],
+    ["above_vwap", ">VWAP", "Share of the sector's stocks above VWAP", (s) => (s.above_vwap == null ? "–" : Math.round(s.above_vwap) + "%")],
+  ].filter((c) => r.has_volume || !["rel", "rel_day", "above_vwap"].includes(c[0])).filter((c) => r.sessions || c[0] !== "rs_multi");
+  const { k, d } = S.sort, miss = (v) => v == null;
+  const rows = rotRows().sort((a, b) => miss(a[k]) - miss(b[k]) || (miss(a[k]) ? 0 : d * (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0)));
+  w.innerHTML = `<div class="sx"><table class="ct sts"><tr>${cols.map((c) => `<th title="${esc(c[2])}" onclick="sortStats('${c[0]}')">${c[1]}${k === c[0] ? (d < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr>
+    ${rows.map((s) => `<tr class="${S.sector === s.name ? "sel" : ""}" onclick="pickSector('${esc(s.name)}')">${cols.map((c) => `<td>${c[3](s)}</td>`).join("")}</tr>`).join("")}</table></div>${studyHTML((S.study[S.m] || {}).d)}`;
+}
+function studyHTML(y) {
+  if (!y) return `<div class="empty">Loading track record…</div>`;
+  if (!y.groups.length) return `<div class="empty">The track record is measured once a day and is not ready yet.</div>`;
+  const live = new Set(rotRows().flatMap((s) => [s.state, s.money && `${s.state} + money ${s.money}`]));
+  const c = (h) => `<td class="${Math.abs(h.t) >= 3.3 ? cls(h.avg) : ""}">${num(h.avg)}%</td><td>${Math.round(h.beat)}%</td>`;
+  return `<div class="study"><b>Did these labels predict anything?</b>
+    <div class="verdict">${y.strong.length ? `Only ${y.strong.map(esc).join(", ")} stood out from luck. Check it holds before trading on it.`
+      : "No. Sectors with each label then beat the average sector about half the time. Use this panel to see what is moving, not as an entry signal."}</div>
+    <div class="muted">${y.days} sessions, ${y.from} to ${y.to}, vs ${esc(y.bench)}. Average move after the label, minus the average sector, before costs.</div>
+    <div class="sx"><table class="ct sts"><tr><th rowspan="2">Label</th><th colspan="2">Next hour</th><th colspan="2">To the close</th><th rowspan="2">Cases</th></tr><tr><th>move</th><th>beat</th><th>move</th><th>beat</th></tr>
+    ${y.groups.map((g) => `<tr class="${live.has(g.label) ? "" : "off"}"><td>${g.money ? `<span class="muted">+ money ${g.money}</span>` : esc(g.label)}</td>${c(g.h1)}${c(g.close)}<td>${g.n}</td></tr>`).join("")}</table></div></div>`;
+}
+
+// ---------------------------------------------------------------------- leaders
+function leadersHTML() {
+  const r = S.data.rotation; if (!r) return `<div class="empty">Sector data is not available for this update.</div>`;
+  const b = bench(), secs = rotRows().sort((x, y) => y.rs - x.rs);
+  const all = r.stocks.map((s) => ({ ...s, ...(s.by[b] || {}) })).sort((x, y) => y.rs - x.rs);
+  const opts = `<option value="">Strongest sectors</option>` + secs.map((s) => `<option value="${esc(s.name)}" ${S.sector === s.name ? "selected" : ""}>${esc(s.name)} (${num(s.rs)})</option>`).join("");
+  const tr = (s) => `<tr onclick="window.open('https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(s.sym))}','_blank')">
+    <td>${s.leader ? '<span class="lead" title="Leader">★</span>' : '<span class="lead"></span>'}<b>${esc(s.sym)}</b>${s.thin ? ' <span class="muted" title="Trades little: never ranked or picked">thin</span>' : ""}</td>
+    <td class="${cls(s.pct)}">${pc(s.pct)}</td><td class="${cls(s.rs)}">${num(s.rs)}</td><td class="${cls(s.vs_sector)}">${num(s.vs_sector)}</td><td class="${cls(s.mom)}">${num(s.mom)}</td>
+    ${r.has_volume ? `<td>${mult(s.rel)}</td><td>${s.vwap ? '<span class="up">above</span>' : '<span class="dn">below</span>'}</td>` : ""}<td>${s.range == null ? "–" : Math.round(s.range) + "%"}</td></tr>`;
+  const head = `<tr><th>Stock</th><th>Move</th><th title="Minus ${esc(b)}">RS</th><th title="Minus its own sector's average">vs sector</th><th title="Change in RS over 30 min">30m</th>
+    ${r.has_volume ? `<th title="Last ${r.money_min} min of value traded against its usual for this time, adjusted for the market">Money</th><th>VWAP</th>` : ""}<th title="Where price sits in today's range: 100% = at the high">Range</th></tr>`;
+  const block = (s, stocks) => `<div class="lsec"><a onclick="pickSector('${esc(s.name)}')"><b>${esc(s.name)}</b></a> <span class="${cls(s.rs)}">${num(s.rs)}</span> ${stTag(s.state)} <span class="muted">${Math.round(s.up)}% up${s.rel != null ? " · money " + mult(s.rel) : ""}</span></div>
+    <div class="sx"><table class="ct sts">${head}${stocks.map(tr).join("")}</table></div>`;
+  const one = secs.find((s) => s.name === S.sector);
+  let html;
+  if (one) {
+    const st = all.filter((s) => s.sector === one.name), k = st.filter((s) => s.leader).length;
+    html = `<div class="muted lnote">${k ? `${k} of ${st.length} are leaders (★)` : "No leaders right now"}. Strongest first.</div>` + block(one, st);
+  } else {
+    const top = secs.filter((s) => s.rs > 0).slice(0, 6).map((s) => {
+      const st = all.filter((x) => x.sector === s.name), ld = st.filter((x) => x.leader);
+      return [s, ld.length ? ld.slice(0, 5) : st.slice(0, 3)];   // no leader: still show its strongest names, unstarred
+    });
+    html = `<div class="muted lnote">Top leaders in the strongest sectors. Pick a sector to see all its stocks.</div>` + (top.map((x) => block(...x)).join("") || `<div class="empty">No sector is ahead of the benchmark right now.</div>`);
+  }
+  return `<div class="lbar"><select onchange="setSector(this.value)">${opts}</select><span class="muted">vs ${esc(b)}</span></div>${html}
+    <div class="muted lnote">★ = ahead of ${esc(b)} and of its own sector, holding over the last 30 min${r.has_volume ? ", and above VWAP" : ""}. It shows what is strong now; it has not been tested as an entry signal.</div>`;
+}
+window.setSector = (v) => { if (v) { if (v !== S.sector) pickSector(v); } else if (S.sector) { S.sector = null; renderBoard(); renderRotation(true); renderRight(); } };
+</script>
+</body>
+</html>
