@@ -5,7 +5,7 @@
 <script>
 // Always show the latest publish: browsers may hold this file for 10 minutes.
 (function () {
-  var V = "f5a37aa85b", P = "intraboard.html";
+  var V = "4ea1c48882", P = "intraboard.html";
   fetch("version.json?t=" + Date.now(), { cache: "no-store" })
     .then(function (r) { return r.json(); })
     .then(function (v) {
@@ -194,6 +194,9 @@ table.sts td:nth-child(2){text-align:right} table.sts tr.sel td{background:#1623
 .pages{display:flex;gap:16px;padding:6px 14px;border-bottom:1px solid var(--line);font-size:12px;overflow-x:auto;white-space:nowrap;flex:none}
 .pages a{color:var(--muted);text-decoration:none} .pages a:hover{color:var(--text)} .pages a.on{color:var(--text);font-weight:700}
 #sound{display:none}
+#picMode button{padding:3px 8px;white-space:nowrap}
+table.pf td{padding:5px 6px!important} table.pf th{padding:4px 6px!important} table.pf td:first-child{font-weight:600;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+table.pf tr.bm td{color:var(--muted);font-weight:400} table.pf tr.stk td{font-size:11px;padding:3px 6px!important} table.pf tr.stk td:first-child{font-weight:400;padding-left:20px!important}
 .badge.fresh{background:#0f2a1a;border-color:#1f5a35;color:var(--up)}
 .badge.stale{background:#33260c;border-color:#5a4416;color:var(--amber)}
 @media (max-width:1000px){
@@ -205,13 +208,14 @@ table.sts td:nth-child(2){text-align:right} table.sts tr.sel td{background:#1623
   #rightBody{flex:none;max-height:75vh} #linesWrap{flex:none;height:320px} #rotWrap{flex:none;height:460px} #feed{height:240px}
   .board{flex:none;height:300px}
   #status{white-space:normal}
+  table.pf td{padding:5px 3px!important} table.pf th{padding:4px 3px!important} table.pf td:first-child{max-width:112px}
 }
 </style>
 <script src="d3.min.js"></script>
 </head>
 <body>
 <div class="disclaimer">Rule-based screens, not buy/sell advice · delayed snapshot, usually 5–10 min old · in a 60-day test
-the sector labels did not predict the next move · prices: Yahoo Finance</div>
+the sector labels did not predict the next move · prices: Yahoo Finance, TradingView</div>
 <nav class="pages" aria-label="Pages"><a href="./">Market Breadth</a><a href="./themes.html">US Sectors &amp; Themes</a><a href="./leaders.html">Leaders &amp; Laggards</a><a href="./tvscan.html">TV Scan</a><a href="./intraboard.html" class="on" aria-current="page">IntraBoard</a><a href="./themes-in.html">India</a></nav>
 <header>
   <div class="brand"><span class="logo"></span>IntraBoard</div>
@@ -230,7 +234,7 @@ the sector labels did not predict the next move · prices: Yahoo Finance</div>
   <section class="col left">
     <div class="head"><h2>Market picture</h2><span class="muted" id="funnel"></span></div>
     <div class="head"><label class="muted" id="benchL">vs <select id="bench"></select></label>
-      <div class="seg" id="picMode"><button data-p="lines">Lines</button><button data-p="sectors">Sectors</button><button data-p="strength">Strength</button><button data-p="stats">Stats</button></div>
+      <div class="seg" id="picMode"><button data-p="lines">Lines</button><button data-p="sectors">Sectors</button><button data-p="perf" title="Sector performance by day, week, month and quarter">Week/Month/Qtr</button><button data-p="strength">Strength</button><button data-p="stats">Stats</button></div>
     </div>
     <div id="chips"></div>
     <div id="linesWrap"><svg id="lines"></svg></div>
@@ -694,7 +698,7 @@ window.sortStats = (k) => { S.sort = { k, d: S.sort.k === k ? -S.sort.d : -1 }; 
 function renderRotation(force) {
   document.querySelectorAll("#picMode button").forEach((x) => x.classList.toggle("on", x.dataset.p === S.pic));
   const isLines = S.pic === "lines", r = S.data.rotation, w = $("rotWrap");
-  $("linesWrap").hidden = !isLines; $("feed").hidden = !isLines; w.hidden = isLines; $("benchL").hidden = isLines || !r;
+  $("linesWrap").hidden = !isLines; $("feed").hidden = !isLines; w.hidden = isLines; $("benchL").hidden = isLines || !r || S.pic === "perf";
   if (isLines) { S.rotKey = null; drawLines(); return; }
   if (!r) { S.rotKey = null; w.innerHTML = `<div class="empty">Sector data is not available for this update.</div>`; return; }
   const opts = r.benches.map((b) => `<option ${b === bench() ? "selected" : ""}>${esc(b)}</option>`).join("");
@@ -706,7 +710,7 @@ function renderRotation(force) {
   const top = w.scrollTop, same = w.dataset.v === S.pic + S.m;
   w.dataset.v = S.pic + S.m;
   tip.style.display = "none";
-  ({ sectors: drawRing, strength: drawStrength, stats: drawStats })[S.pic](w, r);
+  ({ sectors: drawRing, strength: drawStrength, stats: drawStats, perf: drawPerf })[S.pic](w, r);
   w.scrollTop = same ? top : 0;
 }
 
@@ -873,6 +877,39 @@ function leadersHTML() {
     <div class="muted lnote">★ = ahead of ${esc(b)} and of its own sector, holding over the last 30 min${r.has_volume ? ", and above VWAP" : ""}. It shows what is strong now; it has not been tested as an entry signal.</div>`;
 }
 window.setSector = (v) => { if (v) { if (v !== S.sector) pickSector(v); } else if (S.sector) { S.sector = null; renderBoard(); renderRotation(true); renderRight(); } };
+
+// ---------------------------------------------------------------- performance (public page)
+S.perf = {}; S.psort = { k: "w", d: -1 }; S.openPerf = {};
+async function loadPerf(m) {
+  const c = S.perf[m];
+  if (c && Date.now() - c.at < 300000) return;
+  S.perf[m] = { at: Date.now(), d: c && c.d };
+  try { S.perf[m].d = await getJSON("perf_" + m + ".json"); } catch (e) { S.perf[m] = { at: Date.now() - 240000, d: c && c.d, err: true }; }
+  if (m === S.m && S.pic === "perf" && S.data) renderRotation(true);
+}
+window.sortPerf = (k) => { S.psort = { k, d: S.psort.k === k ? -S.psort.d : k === "name" ? 1 : -1 }; renderRotation(true); };
+window.togglePerf = (n) => { S.openPerf[S.m + n] = !S.openPerf[S.m + n]; renderRotation(true); };
+function drawPerf(w) {
+  loadPerf(S.m);
+  const p = S.perf[S.m], y = p.d;
+  if (!y) { w.innerHTML = `<div class="empty">${p.err ? "Could not load the performance data, trying again in a minute." : "Loading performance…"}</div>`; return; }
+  const day = Object.fromEntries(S.data.rotation.sectors.map((s) => [s.name, s.pct])), dayStock = Object.fromEntries(S.data.rotation.stocks.map((s) => [s.sym, s.pct]));
+  const dayIdx = Object.fromEntries(S.data.indices.map((i) => [i.label, i.pct]));
+  const K = [["d", "Day", "Today, or the last session"], ["w", "Week", "Since the open one week ago"], ["m", "Month", "Since the open one month ago"], ["q", "Quarter", "Since the open three months ago"]];
+  const { k, d } = S.psort, order = (rows) => [...rows].sort((a, b) => (a[k] == null) - (b[k] == null) || (a[k] == null ? 0 : d * (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0)));
+  const secs = order(y.sectors.map((s) => ({ ...s, d: day[s.name] })));
+  const max = Object.fromEntries(K.map(([c]) => [c, d3.max(secs, (s) => Math.abs(s[c] || 0)) || 1]));
+  const cell = (v, c, tint) => `<td class="${cls(v)}"${tint && v != null ? ` style="background:rgba(${v >= 0 ? "34,197,94" : "239,68,68"},${(0.32 * Math.min(1, Math.abs(v) / max[c])).toFixed(2)})"` : ""}>${pc(v, 1)}</td>`;
+  const cells = (r, tint) => K.map(([c]) => cell(r[c], c, tint)).join("");
+  const th = (c, l, t) => `<th title="${t}" onclick="sortPerf('${c}')">${l}${k === c ? (d < 0 ? " ↓" : " ↑") : ""}</th>`;
+  w.innerHTML = `<div class="rshead"><b>Sector performance</b> <span class="muted">click a heading to sort, a sector to see its ${S.m === "crypto" ? "coins" : "stocks"}</span></div>
+    <div class="sx"><table class="ct sts pf"><tr>${th("name", "Sector", "Sector name")}${K.map((c) => th(...c)).join("")}</tr>
+    ${Object.entries(y.bench).map(([n, b]) => `<tr class="bm"><td>${esc(n)}</td>${cells({ ...b, d: dayIdx[n] }, false)}</tr>`).join("")}
+    ${secs.map((s) => { const o = S.openPerf[S.m + s.name];
+      return `<tr onclick="togglePerf('${esc(s.name)}')"><td title="${esc(s.name)}: ${s.n} of ${s.of} have data">${o ? "▾" : "▸"} ${esc(s.name)}</td>${cells(s, true)}</tr>` +
+        (o ? order(s.stocks.map((x) => ({ ...x, name: x.sym, d: dayStock[x.sym] }))).map((x) => `<tr class="stk" onclick="window.open('https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(x.sym))}','_blank')"><td>${esc(x.sym)}</td>${cells(x, false)}</tr>`).join("") : ""); }).join("")}
+    </table></div><div class="rnote muted">Plain average of the sector's ${S.m === "crypto" ? "coins" : "stocks"} on this board. Day is since the previous close. Week, month and quarter are TradingView's figures, measured from the opening price that long ago, updated ${agoText(Math.max(0, Date.now() / 1000 - y.updated))}.</div>`;
+}
 </script>
 </body>
 </html>
